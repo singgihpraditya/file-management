@@ -4,21 +4,30 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class FileCrawler {
 
     /**
-     * Crawl {@code sourceDir} recursively and return all files that match the
-     * given extension and have a size >= {@code minSizeKb} kilobytes.
-     *
-     * @param sourceDir  root directory to crawl
-     * @param extension  file extension to match (with or without leading dot, case-insensitive)
-     * @param minSizeKb  minimum file size in KB (inclusive)
-     * @return list of matching file paths
+     * Crawl {@code sourceDir} recursively, matching files against a single extension.
+     * Pass {@code "*"} to match all extensions.
      */
     public List<Path> crawl(Path sourceDir, String extension, long minSizeKb) throws IOException {
-        String normalizedExt = normalizeExtension(extension);
+        return crawl(sourceDir, Set.of(extension), minSizeKb);
+    }
+
+    /**
+     * Crawl {@code sourceDir} recursively, matching files against any of the given extensions.
+     * Pass a set containing {@code "*"} to match all extensions.
+     */
+    public List<Path> crawl(Path sourceDir, Collection<String> extensions, long minSizeKb) throws IOException {
+        Set<String> normalized = extensions.stream()
+                .map(this::normalizeExtension)
+                .collect(Collectors.toSet());
+        boolean matchAll = normalized.contains("*");
         long minSizeBytes = minSizeKb * 1024;
         List<Path> result = new ArrayList<>();
 
@@ -26,7 +35,7 @@ public class FileCrawler {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                 if (attrs.isRegularFile()
-                        && hasExtension(file, normalizedExt)
+                        && (matchAll || hasAnyExtension(file, normalized))
                         && attrs.size() >= minSizeBytes) {
                     result.add(file);
                 }
@@ -44,12 +53,12 @@ public class FileCrawler {
     }
 
     private String normalizeExtension(String ext) {
-        if (ext == null || ext.isBlank()) return "";
+        if (ext == null || ext.isBlank() || ext.equals("*")) return "*";
         return ext.startsWith(".") ? ext.toLowerCase() : "." + ext.toLowerCase();
     }
 
-    private boolean hasExtension(Path file, String normalizedExt) {
-        if (normalizedExt.isEmpty()) return true;
-        return file.getFileName().toString().toLowerCase().endsWith(normalizedExt);
+    private boolean hasAnyExtension(Path file, Set<String> normalizedExts) {
+        String name = file.getFileName().toString().toLowerCase();
+        return normalizedExts.stream().anyMatch(name::endsWith);
     }
 }

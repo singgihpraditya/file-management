@@ -6,24 +6,48 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public class AppUI extends JFrame {
 
+    // File type categories shown in the combo box
+    private enum FileType {
+        IMAGES("Images (jpg, png, gif, ...)",
+                Set.of("jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif",
+                        "heic", "heif", "webp", "cr2", "nef", "arw", "dng", "raw")),
+        VIDEOS("Videos (mp4, mpg, mov, ...)",
+                Set.of("mp4", "mpg", "mpeg", "mov", "avi", "mkv", "wmv",
+                        "flv", "webm", "3gp", "m4v", "ts")),
+        ALL("All Types (*)", Set.of("*"));
+
+        final String label;
+        final Set<String> extensions;
+
+        FileType(String label, Set<String> extensions) {
+            this.label      = label;
+            this.extensions = extensions;
+        }
+
+        @Override
+        public String toString() { return label; }
+    }
+
     // --- Form fields ---
-    private final JTextField sourceField  = new JTextField(40);
-    private final JTextField destField    = new JTextField(40);
-    private final JTextField extField     = new JTextField(10);
-    private final JSpinner   minSizeSpinner;
+    private final JTextField  sourceField    = new JTextField(40);
+    private final JTextField  destField      = new JTextField(40);
+    private final JComboBox<FileType> typeCombo = new JComboBox<>(FileType.values());
+    private final JSpinner    minSizeSpinner;
 
     // --- Controls ---
-    private final JButton    startButton  = new JButton("Start");
-    private final JButton    clearButton  = new JButton("Clear Log");
+    private final JButton     startButton  = new JButton("Start");
+    private final JButton     clearButton  = new JButton("Clear Log");
     private final JProgressBar progressBar = new JProgressBar(0, 100);
 
     // --- Output ---
-    private final JTextArea  logArea      = new JTextArea();
-    private final JLabel     statusLabel  = new JLabel(" ");
+    private final JTextArea logArea     = new JTextArea();
+    private final JLabel    statusLabel = new JLabel(" ");
 
     public AppUI() {
         super("File Organizer");
@@ -43,9 +67,9 @@ public class AppUI extends JFrame {
         JPanel root = new JPanel(new BorderLayout(8, 8));
         root.setBorder(new EmptyBorder(12, 12, 12, 12));
 
-        root.add(buildFormPanel(),    BorderLayout.NORTH);
-        root.add(buildLogPanel(),     BorderLayout.CENTER);
-        root.add(buildStatusPanel(),  BorderLayout.SOUTH);
+        root.add(buildFormPanel(),   BorderLayout.NORTH);
+        root.add(buildLogPanel(),    BorderLayout.CENTER);
+        root.add(buildStatusPanel(), BorderLayout.SOUTH);
 
         setContentPane(root);
     }
@@ -66,29 +90,30 @@ public class AppUI extends JFrame {
         // Source folder
         panel.add(new JLabel("Source Folder:"), at(lc, 0, row));
         panel.add(sourceField,                  at(fc, 1, row));
-        panel.add(browseButton(sourceField, true), at(bc, 2, row));
+        panel.add(browseButton(sourceField),    at(bc, 2, row));
         row++;
 
         // Destination folder
         panel.add(new JLabel("Destination Folder:"), at(lc, 0, row));
         panel.add(destField,                         at(fc, 1, row));
-        panel.add(browseButton(destField, true),     at(bc, 2, row));
+        panel.add(browseButton(destField),           at(bc, 2, row));
         row++;
 
-        // Extension
-        panel.add(new JLabel("Extension:"), at(lc, 0, row));
-        JPanel extRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        extRow.add(extField);
-        extRow.add(Box.createHorizontalStrut(6));
-        extRow.add(new JLabel("  Min Size (KB):"));
-        extRow.add(Box.createHorizontalStrut(4));
-        extRow.add(minSizeSpinner);
-        GridBagConstraints extFc = fieldConstraints();
-        extFc.gridwidth = 2;
-        panel.add(extRow, at(extFc, 1, row));
+        // File type combo + min size
+        panel.add(new JLabel("File Type:"), at(lc, 0, row));
+        JPanel typeRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        typeCombo.setPreferredSize(new Dimension(260, typeCombo.getPreferredSize().height));
+        typeRow.add(typeCombo);
+        typeRow.add(Box.createHorizontalStrut(16));
+        typeRow.add(new JLabel("Min Size (KB):"));
+        typeRow.add(Box.createHorizontalStrut(4));
+        typeRow.add(minSizeSpinner);
+        GridBagConstraints typeRowGbc = fieldConstraints();
+        typeRowGbc.gridwidth = 2;
+        panel.add(typeRow, at(typeRowGbc, 1, row));
         row++;
 
-        // Start button row
+        // Start / Clear buttons
         JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         startButton.setFont(startButton.getFont().deriveFont(Font.BOLD));
         startButton.setPreferredSize(new Dimension(120, 30));
@@ -109,7 +134,6 @@ public class AppUI extends JFrame {
         pgGbc.fill = GridBagConstraints.HORIZONTAL;
         panel.add(progressBar, at(pgGbc, 1, row));
 
-        // Wire actions
         startButton.addActionListener(this::onStart);
         clearButton.addActionListener(e -> logArea.setText(""));
 
@@ -146,13 +170,11 @@ public class AppUI extends JFrame {
     // -------------------------------------------------------------------------
     // Browse button helper
     // -------------------------------------------------------------------------
-    private JButton browseButton(JTextField target, boolean dirOnly) {
+    private JButton browseButton(JTextField target) {
         JButton btn = new JButton("Browse...");
         btn.addActionListener(e -> {
             JFileChooser chooser = new JFileChooser();
-            chooser.setFileSelectionMode(dirOnly
-                    ? JFileChooser.DIRECTORIES_ONLY
-                    : JFileChooser.FILES_AND_DIRECTORIES);
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
             if (!target.getText().isBlank()) {
                 chooser.setCurrentDirectory(Paths.get(target.getText()).toFile());
             }
@@ -169,12 +191,13 @@ public class AppUI extends JFrame {
     private void onStart(ActionEvent e) {
         String sourcePath = sourceField.getText().trim();
         String destPath   = destField.getText().trim();
-        String extension  = extField.getText().trim();
         int    minSizeKb  = (int) minSizeSpinner.getValue();
+        FileType selected = (FileType) typeCombo.getSelectedItem();
+        Collection<String> extensions = selected != null ? selected.extensions : Set.of("*");
 
-        if (sourcePath.isEmpty() || destPath.isEmpty() || extension.isEmpty()) {
+        if (sourcePath.isEmpty() || destPath.isEmpty()) {
             JOptionPane.showMessageDialog(this,
-                    "Source folder, destination folder, and extension are required.",
+                    "Source folder and destination folder are required.",
                     "Missing Input", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -195,7 +218,7 @@ public class AppUI extends JFrame {
                 Path dest = Paths.get(destPath);
 
                 FileCrawler crawler = new FileCrawler();
-                List<Path> files = crawler.crawl(src, extension, minSizeKb);
+                List<Path> files = crawler.crawl(src, extensions, minSizeKb);
                 total = files.size();
 
                 publish("Found " + total + " matching file(s).\n");
@@ -210,12 +233,10 @@ public class AppUI extends JFrame {
 
                 copier = new FileCopier(
                         msg -> publish(msg),
-                        (current, t) -> {
-                            SwingUtilities.invokeLater(() -> {
-                                progressBar.setValue(current);
-                                progressBar.setString(current + " / " + t);
-                            });
-                        }
+                        (current, t) -> SwingUtilities.invokeLater(() -> {
+                            progressBar.setValue(current);
+                            progressBar.setString(current + " / " + t);
+                        })
                 );
                 copier.copyAll(files, dest);
                 return null;
@@ -226,14 +247,13 @@ public class AppUI extends JFrame {
                 for (String msg : chunks) {
                     logArea.append(msg + "\n");
                 }
-                // Auto-scroll to bottom
                 logArea.setCaretPosition(logArea.getDocument().getLength());
             }
 
             @Override
             protected void done() {
                 try {
-                    get(); // re-throw any exception from doInBackground
+                    get();
                     String summary = copier != null
                             ? String.format("Done — Copied: %d  Skipped: %d  Errors: %d",
                                     copier.getCopied(), copier.getSkipped(), copier.getErrors())
@@ -259,11 +279,9 @@ public class AppUI extends JFrame {
         startButton.setEnabled(!running);
         sourceField.setEnabled(!running);
         destField.setEnabled(!running);
-        extField.setEnabled(!running);
+        typeCombo.setEnabled(!running);
         minSizeSpinner.setEnabled(!running);
-        if (running) {
-            progressBar.setValue(0);
-        }
+        if (running) progressBar.setValue(0);
     }
 
     // -------------------------------------------------------------------------
@@ -271,14 +289,14 @@ public class AppUI extends JFrame {
     // -------------------------------------------------------------------------
     private GridBagConstraints labelConstraints() {
         GridBagConstraints c = new GridBagConstraints();
-        c.anchor = GridBagConstraints.LINE_END;
-        c.insets = new Insets(4, 4, 4, 6);
+        c.anchor  = GridBagConstraints.LINE_END;
+        c.insets  = new Insets(4, 4, 4, 6);
         return c;
     }
 
     private GridBagConstraints fieldConstraints() {
         GridBagConstraints c = new GridBagConstraints();
-        c.fill   = GridBagConstraints.HORIZONTAL;
+        c.fill    = GridBagConstraints.HORIZONTAL;
         c.weightx = 1.0;
         c.insets  = new Insets(4, 0, 4, 4);
         return c;
