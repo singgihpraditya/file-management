@@ -5,6 +5,8 @@ import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 public class FileCopier {
 
@@ -13,22 +15,39 @@ public class FileCopier {
     private static final DateTimeFormatter FILE_NAME    = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
     private final ExifDateExtractor dateExtractor = new ExifDateExtractor();
+    private final Consumer<String> logger;
+    private final BiConsumer<Integer, Integer> progressListener; // (current, total)
 
     private int copied  = 0;
     private int skipped = 0;
     private int errors  = 0;
+
+    public FileCopier() {
+        this(System.out::println, null);
+    }
+
+    public FileCopier(Consumer<String> logger, BiConsumer<Integer, Integer> progressListener) {
+        this.logger           = logger != null ? logger : System.out::println;
+        this.progressListener = progressListener;
+    }
 
     /**
      * Copy each file in {@code files} to {@code destDir}, organising them into
      * {@code destDir/YYYY/MM/} sub-folders and renaming to {@code yyyyMMdd_HHmmss[_N].ext}.
      */
     public void copyAll(List<Path> files, Path destDir) {
+        int total = files.size();
+        int current = 0;
         for (Path source : files) {
             try {
                 copyOne(source, destDir);
             } catch (IOException e) {
-                System.err.println("[ERROR] Failed to copy " + source + ": " + e.getMessage());
+                logger.accept("[ERROR] Failed to copy " + source + ": " + e.getMessage());
                 errors++;
+            }
+            current++;
+            if (progressListener != null) {
+                progressListener.accept(current, total);
             }
         }
     }
@@ -47,13 +66,13 @@ public class FileCopier {
         Path targetPath  = resolveUniqueTarget(targetFolder, baseName, extension, source);
 
         if (targetPath == null) {
-            System.out.println("[SKIP]  " + source.getFileName() + " -> already exists");
+            logger.accept("[SKIP]  " + source.getFileName() + " -> already exists");
             skipped++;
             return;
         }
 
         Files.copy(source, targetPath, StandardCopyOption.COPY_ATTRIBUTES);
-        System.out.println("[COPY]  " + source + " -> " + targetPath);
+        logger.accept("[COPY]  " + source.getFileName() + " -> " + targetPath);
         copied++;
     }
 
@@ -73,19 +92,17 @@ public class FileCopier {
             return candidate;
         }
 
-        // Existing file with same size → treat as duplicate, skip
         if (Files.size(candidate) == Files.size(source)) {
             return null;
         }
 
-        // Different content — find a free numbered suffix
         for (int i = 1; i <= 9999; i++) {
             Path numbered = folder.resolve(baseName + "_" + i + extension);
             if (!Files.exists(numbered)) {
                 return numbered;
             }
             if (Files.size(numbered) == Files.size(source)) {
-                return null; // Already copied under this suffix
+                return null;
             }
         }
 
@@ -98,10 +115,14 @@ public class FileCopier {
         return dot >= 0 ? name.substring(dot).toLowerCase() : "";
     }
 
+    public int getCopied()  { return copied; }
+    public int getSkipped() { return skipped; }
+    public int getErrors()  { return errors; }
+
     public void printSummary() {
-        System.out.println("\n--- Summary ---");
-        System.out.println("Copied : " + copied);
-        System.out.println("Skipped: " + skipped);
-        System.out.println("Errors : " + errors);
+        logger.accept("\n--- Summary ---");
+        logger.accept("Copied : " + copied);
+        logger.accept("Skipped: " + skipped);
+        logger.accept("Errors : " + errors);
     }
 }

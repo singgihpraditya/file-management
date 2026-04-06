@@ -16,7 +16,8 @@ file-management/
 └── src/
     ├── main/
     │   ├── java/com/singgih/
-    │   │   ├── Main.java               # Entry point, validasi args
+    │   │   ├── Main.java               # Entry point: UI jika no args, CLI jika ada args
+    │   │   ├── AppUI.java              # Swing UI (form, progress bar, log area)
     │   │   ├── FileCrawler.java        # Crawl folder rekursif, filter ekstensi + ukuran
     │   │   ├── ExifDateExtractor.java  # Baca tanggal dari EXIF / file system
     │   │   └── FileCopier.java         # Copy ke hierarki YYYY/MM, rename, cek duplikat
@@ -34,12 +35,27 @@ file-management/
 ## Fitur Utama (File Organizer)
 Crawl folder sumber, filter file berdasarkan ekstensi dan ukuran minimum, lalu copy ke folder tujuan dengan aturan:
 1. **Hierarki tujuan**: `destDir/YYYY/MM/` berdasarkan tanggal file dibuat
-2. **Sumber tanggal**: EXIF `DateTimeOriginal` → EXIF `DateTime` → file system creation time
+2. **Sumber tanggal**: EXIF `DateTimeOriginal` → EXIF `DateTime` → file system date (modified jika lebih awal dari created, otherwise created)
 3. **Rename**: `yyyyMMdd_HHmmss.ext` (contoh: `20240315_143022.jpg`)
 4. **Duplicate check**: jika file dengan nama + ukuran sama sudah ada → skip; jika nama sama tapi isi beda → tambah suffix `_1`, `_2`, dst.
 
-### Parameter CLI
+## UI (Swing)
+Jalankan tanpa argumen untuk membuka GUI:
+- Form input: source folder, destination folder, extension, min size KB (masing-masing dengan tombol Browse)
+- Tombol **Start** (proses di background thread) dan **Clear Log**
+- Progress bar dengan indikator `X / Total`
+- Log area scrollable (monospaced) menampilkan tiap file yang di-copy/skip/error
+- Status bar ringkasan hasil di bawah
+
+## Cara Jalankan
+
+### UI (tanpa argumen)
+```bash
+java -jar target/file-management.jar
 ```
+
+### CLI
+```bash
 java -jar target/file-management.jar <sourceDir> <extension> <minSizeKb> <destDir>
 ```
 
@@ -60,9 +76,9 @@ mvn package
 mvn package -DskipTests
 ```
 
-### Run
+### Run (UI)
 ```bash
-java -jar target/file-management.jar <sourceDir> <extension> <minSizeKb> <destDir>
+java -jar target/file-management.jar
 ```
 
 ### Run Tests

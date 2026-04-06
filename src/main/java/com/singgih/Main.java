@@ -1,5 +1,6 @@
 package com.singgih;
 
+import javax.swing.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -8,12 +9,21 @@ import java.util.List;
 public class Main {
 
     public static void main(String[] args) {
+        if (args.length == 0) {
+            // Launch Swing UI
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                } catch (Exception ignored) {}
+                new AppUI().setVisible(true);
+            });
+            return;
+        }
+
+        // CLI mode
         if (args.length < 4) {
             System.err.println("Usage: java -jar file-management.jar <sourceDir> <extension> <minSizeKb> <destDir>");
-            System.err.println("  sourceDir   : folder to crawl (recursively)");
-            System.err.println("  extension   : file extension to find, e.g. jpg or .jpg");
-            System.err.println("  minSizeKb   : minimum file size in KB (inclusive)");
-            System.err.println("  destDir     : destination folder");
+            System.err.println("       java -jar file-management.jar   (no args = open UI)");
             System.exit(1);
         }
 
